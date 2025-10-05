@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SimpleShop - Demo</title>
+  <style>
+    :root{--accent:#2b7cff;--muted:#666}
+    body{font-family:Inter, system-ui, Arial; margin:0; background:#f6f8fb; color:#111}
+    header{background:#fff;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+    h1{margin:0;font-size:18px;color:var(--accent)}
+    .container{max-width:1100px;margin:24px auto;padding:0 16px}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+    .card{background:#fff;border-radius:10px;padding:12px;box-shadow:0 2px 6px rgba(16,24,40,.04)}
+    .product img{width:100%;height:160px;object-fit:cover;border-radius:6px}
+    .product h3{margin:8px 0 4px;font-size:16px}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{background:var(--accent);color:#fff;padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+    .btn.secondary{background:#eee;color:#111}
+    .topbar{display:flex;gap:8px;align-items:center}
+    .cart-bubble{background:#ff4d4f;color:#fff;padding:6px 10px;border-radius:999px;font-weight:600}
+    /* admin modal */
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,.5);z-index:50}
+    .modal.open{display:flex}
+    .modal .box{width:920px;max-width:95%;background:#fff;border-radius:10px;padding:16px;max-height:85vh;overflow:auto}
+    .flex{display:flex;gap:12px;align-items:center}
+    .form-row{display:flex;gap:8px;margin-bottom:10px}
+    .form-row input,.form-row textarea,select{flex:1;padding:8px;border-radius:8px;border:1px solid #e6e9ee}
+    .small{font-size:13px;color:var(--muted)}
+    footer{padding:24px;text-align:center;color:var(--muted)}
+    @media (max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}}
+    @media (max-width:600px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SimpleShop</h1>
+    <div class="topbar">
+      <button class="btn" id="openAdminBtn">Admin Panel</button>
+      <div id="cartInfo" class="cart-bubble">0</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section>
+      <div style="display:flex;justify-content:space-between;align-items:end;margin-bottom:12px">
+        <div>
+          <h2 style="margin:0">Products</h2>
+          <div class="small">Shop demo — add items from Admin</div>
+        </div>
+        <div>
+          <input id="search" placeholder="Search products..." style="padding:8px;border-radius:8px;border:1px solid #e6e9ee" />
+          <button class="btn secondary" id="viewCartBtn">View Cart</button>
+        </div>
+      </div>
+
+      <div id="productsGrid" class="grid"></div>
+    </section>
+  </main>
+
+  <div class="modal" id="adminModal" aria-hidden="true">
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 style="margin:0">Admin Panel</h3>
+        <div>
+          <button class="btn secondary" id="closeAdmin">Close</button>
+        </div>
+      </div>
+
+      <!-- Admin auth -->
+      <div id="adminAuth">
+        <p class="small">Enter admin password to continue.</p>
+        <div class="form-row">
+          <input id="adminPass" type="password" placeholder="Admin password" />
+          <button class="btn" id="adminLogin">Login</button>
+        </div>
+        <div id="authMsg" class="small" style="color:#b00"></div>
+      </div>
+
+      <!-- Admin dashboard -->
+      <div id="adminDashboard" style="display:none">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+          <button class="btn" id="showAdd">Add Product</button>
+          <button class="btn secondary" id="showList">Product List</button>
+          <button class="btn secondary" id="logoutAdmin">Logout</button>
+        </div>
+
+        <div id="adminContent"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart Modal -->
+  <div class="modal" id="cartModal">
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 style="margin:0">Your Cart</h3>
+        <button class="btn secondary" id="closeCart">Close</button>
+      </div>
+      <div id="cartItems"></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <div class="small" id="cartTotal">Total: ₹0</div>
+        <button class="btn" id="checkoutBtn">Checkout (Mock)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /***********************
+     * SimpleShop (no backend)
+     * Admin password default: admin123
+     * Change ADMIN_PASSWORD variable to secure on your copy.
+     ***********************/
+    const ADMIN_PASSWORD = 'admin123'; // change this before publishing if you want
+    const KEY_PRODUCTS = 'simpleshop_products_v1';
+    const KEY_CART = 'simpleshop_cart_v1';
+
+    // helpers
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+    // sample seed products (only if empty)
+    const seedProducts = [
+      {id: idGen(), title: "Black Hoodie", price: 799, image: "https://picsum.photos/seed/hoodie/600/400", desc: "Comfy black hoodie", stock: 12, category: "Clothing"},
+      {id: idGen(), title: "Wireless Headphones", price: 1599, image: "https://picsum.photos/seed/headphones/600/400", desc: "Noise-cancelling", stock: 8, category: "Electronics"},
+      {id: idGen(), title: "Sneakers", price: 2499, image: "https://picsum.photos/seed/sneakers/600/400", desc: "Casual sneakers", stock: 6, category: "Footwear"}
+    ];
+
+    // init localStorage
+    function loadProducts(){
+      const raw = localStorage.getItem(KEY_PRODUCTS);
+      if(!raw){
+        localStorage.setItem(KEY_PRODUCTS, JSON.stringify(seedProducts));
+        return seedProducts;
+      }
+      try { return JSON.parse(raw) } catch(e){ return [] }
+    }
+    function saveProducts(list){ localStorage.setItem(KEY_PRODUCTS, JSON.stringify(list)) }
+    function loadCart(){ try { return JSON.parse(localStorage.getItem(KEY_CART) || "[]") } catch(e){ return [] } }
+    function saveCart(c){ localStorage.setItem(KEY_CART, JSON.stringify(c)) }
+
+    // UI state
+    let products = loadProducts();
+    let cart = loadCart();
+
+    // render products
+    function renderProducts(filter=''){
+      const grid = $('#productsGrid');
+      grid.innerHTML = '';
+      let list = products.slice();
+      if(filter) list = list.filter(p => p.title.toLowerCase().includes(filter.toLowerCase()) || (p.category||'').toLowerCase().includes(filter.toLowerCase()));
+      if(list.length === 0) { grid.innerHTML = '<div class="card">No products found</div>'; return }
+      for(const p of list){
+        const el = document.createElement('div'); el.className = 'card product';
+        el.innerHTML = `
+          <img src="${escapeHtml(p.image || '')}" alt="${escapeHtml(p.title)}" onerror="this.src='https://picsum.photos/600/400?random=${Math.random()}'" />
+          <h3>${escapeHtml(p.title)}</h3>
+          <div class="small">${escapeHtml(p.desc || '')}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+            <div><strong>₹${p.price}</strong> <span class="small"> • ${p.stock} in stock</span></div>
+            <div>
+              <button class="btn" onclick="addToCart('${p.id}')">Add to cart</button>
+            </div>
+          </div>
+        `;
+        grid.appendChild(el);
+      }
+    }
+
+    // admin modal toggle
+    $('#openAdminBtn').addEventListener('click', () => {
+      $('#adminModal').classList.add('open');
+      $('#adminAuth').style.display = 'block';
+      $('#adminDashboard').style.display = 'none';
+      $('#adminPass').value = '';
+      $('#authMsg').textContent = '';
+    });
+    $('#closeAdmin').addEventListener('click', () => $('#adminModal').classList.remove('open'));
+    $('#closeCart').addEventListener('click', () => $('#cartModal').classList.remove('open'));
+    $('#viewCartBtn').addEventListener('click', openCart);
+    $('#search').addEventListener('input', e => renderProducts(e.target.value));
+
+    // admin auth
+    $('#adminLogin').addEventListener('click', () => {
+      const pw = $('#adminPass').value;
+      if(pw === ADMIN_PASSWORD){
+        $('#adminAuth').style.display='none';
+        $('#adminDashboard').style.display='block';
+        loadAdminDashboard();
+      } else {
+        $('#authMsg').textContent = 'Wrong password';
+      }
+    });
+
+    $('#logoutAdmin').addEventListener('click', () => {
+      $('#adminDashboard').style.display='none';
+      $('#adminAuth').style.display='block';
+      $('#adminPass').value = '';
+    });
+
+    // admin content
+    $('#showAdd').addEventListener('click', showAddForm);
+    $('#showList').addEventListener('click', showProductList);
+
+    function loadAdminDashboard(){ showProductList(); }
+
+    function showAddForm(editIs){
+      const content = $('#adminContent'); content.innerHTML = '';
+      let p = {title:'', price:'', image:'', desc:'', stock:'', category:''};
+      if(editIs){ p = products.find(x=>x.id===editIs) || p }
+      content.innerHTML = `
+        <div class="card">
+          <h4>${editIs ? 'Edit' : 'Add'} Product</h4>
+          <div class="form-row"><input id="ap_title" placeholder="Product title" value="${escapeHtml(p.title)}"></div>
+          <div class="form-row"><input id="ap_price" placeholder="Price (number)" value="${escapeHtml(p.price)}"></div>
+          <div class="form-row"><input id="ap_image" placeholder="Image URL" value="${escapeHtml(p.image)}"></div>
+          <div class="form-row"><input id="ap_stock" placeholder="Stock (number)" value="${escapeHtml(p.stock)}"></div>
+          <div class="form-row"><input id="ap_category" placeholder="Category" value="${escapeHtml(p.category)}"></div>
+          <div class="form-row"><textarea id="ap_desc" placeholder="Description">${escapeHtml(p.desc)}</textarea></div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="saveProduct">${editIs ? 'Save Changes' : 'Add Product'}</button>
+            ${editIs ? '<button class="btn secondary" id="deleteProduct">Delete</button>' : ''}
+          </div>
+          <div id="adminMsg" class="small" style="margin-top:8px"></div>
+        </div>
+      `;
+      $('#saveProduct').addEventListener('click', () => {
+        const title = $('#ap_title').value.trim();
+        const price = Number($('#ap_price').value) || 0;
+        const image = $('#ap_image').value.trim();
+        const stock = Number($('#ap_stock').value) || 0;
+        const category = $('#ap_category').value.trim();
+        const desc = $('#ap_desc').value.trim();
+        if(!title){ $('#adminMsg').textContent = 'Title required'; return }
+        if(editIs){
+          const idx = products.findIndex(x=>x.id===editIs);
+          if(idx>-1){
+            products[idx] = {...products[idx], title, price, image, stock, category, desc};
+            saveProducts(products);
+            $('#adminMsg').textContent = 'Updated';
+            renderProducts($('#search').value);
+            showProductList();
+          }
+        } else {
+          products.push({id: idGen(), title, price, image, stock, category, desc});
+          saveProducts(products);
+          $('#adminMsg').textContent = 'Product added';
+          renderProducts($('#search').value);
+          showProductList();
+        }
+      });
+      if(editIs){
+        $('#deleteProduct').addEventListener('click', () => {
+          if(confirm('Delete this product?')){
+            products = products.filter(x=>x.id !== editIs);
+            saveProducts(products);
+            renderProducts($('#search').value);
+            showProductList();
+          }
+        });
+      }
+    }
+
+    function showProductList(){
+      const content = $('#adminContent'); content.innerHTML = '';
+      const box = document.createElement('div'); box.className='card';
+      box.innerHTML = '<h4>All Products</h4>';
+      const table = document.createElement('div');
+      products.forEach(p=>{
+        const r = document.createElement('div'); r.style.display='flex'; r.style.justifyContent='space-between'; r.style.alignItems='center'; r.style.padding='8px 0'; r.style.borderTop='1px solid #f0f2f5';
+        r.innerHTML = `<div style="flex:1"><strong>${escapeHtml(p.title)}</strong> <div class="small">₹${p.price} • ${p.stock} in stock • ${escapeHtml(p.category||'')}</div></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" onclick="window.editProduct('${p.id}')">Edit</button>
+          <button class="btn secondary" onclick="window.duplicateProduct('${p.id}')">Duplicate</button>
+        </div>`;
+        table.appendChild(r);
+      });
+      box.appendChild(table);
+      content.appendChild(box);
+    }
+
+    // expose edit/duplicate to window for inline buttons
+    window.editProduct = function(id){ showAddForm(id); }
+    window.duplicateProduct = function(id){
+      const p = products.find(x=>x.id===id);
+      if(!p) return;
+      const copy = {...p, id: idGen(), title: p.title + ' (copy)'};
+      products.push(copy);
+      saveProducts(products);
+      renderProducts($('#search').value);
+      showProductList();
+    }
+
+    // cart logic
+    function addToCart(id){
+      const p = products.find(x=>x.id===id); if(!p) return alert('Product not found');
+      if(p.stock <= 0) return alert('Out of stock');
+      let c = loadCart();
+      const existing = c.find(x=>x.id===id);
+      if(existing){ existing.qty += 1 } else { c.push({id:p.id, title:p.title, price:p.price, qty:1}) }
+      saveCart(c); cart = c; updateCartUI();
+      alert('Added to cart');
+    }
+    function updateCartUI(){
+      const cnt = loadCart().reduce((s,i)=>s+i.qty,0);
+      $('#cartInfo').textContent = cnt;
+    }
+    function openCart(){
+      $('#cartModal').classList.add('open');
+      renderCartItems();
+    }
+    function renderCartItems(){
+      const area = $('#cartItems'); area.innerHTML = '';
+      const c = loadCart();
+      if(c.length === 0){ area.innerHTML = '<div class="small">Cart is empty</div>'; $('#cartTotal').textContent='Total: ₹0'; return }
+      let total = 0;
+      c.forEach(item=>{
+        const row = document.createElement('div'); row.style.display='flex'; row.style.justifyContent='space-between'; row.style.alignItems='center'; row.style.padding='8px 0'; row.style.borderTop='1px solid #f4f6fa';
+        total += item.price * item.qty;
+        row.innerHTML = `<div><strong>${escapeHtml(item.title)}</strong><div class="small">₹${item.price} x ${item.qty}</div></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button class="btn secondary" onclick="changeQty('${item.id}', -1)">-</button>
+            <div class="small">${item.qty}</div>
+            <button class="btn secondary" onclick="changeQty('${item.id}', 1)">+</button>
+            <button class="btn" onclick="removeFromCart('${item.id}')">Remove</button>
+          </div>`;
+        area.appendChild(row);
+      });
+      $('#cartTotal').textContent = 'Total: ₹' + total;
+    }
+    function changeQty(id, delta){
+      let c = loadCart();
+      const it = c.find(x=>x.id===id); if(!it) return;
+      it.qty += delta; if(it.qty <= 0) c = c.filter(x=>x.id!==id);
+      saveCart(c); renderCartItems(); updateCartUI();
+    }
+    function removeFromCart(id){
+      let c = loadCart(); c = c.filter(x=>x.id !== id); saveCart(c); renderCartItems(); updateCartUI();
+    }
+    $('#checkoutBtn').addEventListener('click', () => {
+      // mock checkout: reduce stock, clear cart, save
+      const c = loadCart();
+      if(c.length === 0) return alert('Cart empty');
+      // reduce stock
+      for(const it of c){
+        const p = products.find(x=>x.id === it.id);
+        if(p){ p.stock = Math.max(0, p.stock - it.qty); }
+      }
+      saveProducts(products);
+      localStorage.setItem(KEY_CART, JSON.stringify([]));
+      cart = [];
+      renderProducts($('#search').value);
+      renderCartItems();
+      updateCartUI();
+      alert('Checkout complete (mock). Stocks updated.');
+    });
+
+    // utils
+    function idGen(){ return 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6) }
+    function escapeHtml(s=''){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+    // init
+    renderProducts();
+    updateCartUI();
+
+    // small helper to make admin modal closable by clicking backdrop
+    document.getElementById('adminModal').addEventListener('click', (e)=>{ if(e.target.id==='adminModal'){ e.currentTarget.classList.remove('open') }});
+    document.getElementById('cartModal').addEventListener('click', (e)=>{ if(e.target.id==='cartModal'){ e.currentTarget.classList.remove('open') }});
+  </script>
+</body>
+      </html>
